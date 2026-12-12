@@ -16,26 +16,42 @@ function movePlane(delta) {
       held.set(key,run.time+.25)
     }
   }
-  const horizontal=clamp(run.aimLane-run.lane,-delta*3.8,delta*3.8)
-  const vertical=clamp(run.aimLevel-run.level,-delta*3.2,delta*3.2)
+  const response=delta*Math.max(1,run.velocity/84)
+  const horizontal=clamp(run.aimLane-run.lane,-response*3.8,response*3.8)
+  const vertical=clamp(run.aimLevel-run.level,-response*3.2,response*3.2)
   run.tilt+=(Math.sign(horizontal)-run.tilt)*delta*10
   run.lane+=horizontal
   run.level+=vertical
 }
 const types = ['金币','加速环','减速环','浮岩','高塔','移动岩','修复']
 const colors = ['#ffd435','#31f9da','#ff467c','#dc5660','#fc7544','#bd64ff','#a1ff71']
-const perks = ['修复 2 点装甲','巡航速度 +12%','拾取范围 +60%','金币收益 +50%','技能冷却 −20%','撞击保护 +1 秒']
+const perks = ['修复 2 点装甲','巡航速度 +12% · 每枚多得 1 金币','拾取范围 +60%','金币收益 +50%','技能冷却 −20%','撞击保护 +1 秒']
 const pick = list => list[Math.floor(Math.random()*list.length)]
 function course(mode,stage) {
   if(mode==='custom')return save.track.map(([distance,lane,level,type])=>({distance,lane,level,type})).sort((first,second)=>first.distance-second.distance)
   const items=[]
+  const gates=new Map()
+  if(mode==='tour'&&stage>0){
+    gates.set(pick([7,8,9]),'rocks')
+    gates.set(pick([12,13,14,17,18,19]),'towers')
+    gates.set(pick([22,23,24,27,28,29]),'rocks')
+  }
   let lane=0,level=0
   for(let step=1;step<=30;step++) {
     const distance=step*42
+    const gate=gates.get(step)
     lane=clamp(lane+pick([-1,0,1]),-2,2)
     level=clamp(level+pick([-1,0,1]),-1,1)
+    if(gates.has(step+1))level=0
+    if(gate)level=gate==='towers'?1:-1
     const type=step%10===0?6:step%5===0?1:0
-    items.push({distance,lane,level,type})
+    items.push({distance,lane,level,type,gate,upcoming:gates.get(step+1)})
+    if(gate){
+      for(let column=-2;column<=2;column++){
+        items.push({distance,lane:column,level:gate==='towers'?0:1,type:gate==='towers'?4:3})
+      }
+      continue
+    }
     const others=[-2,-1,0,1,2].filter(value=>value!==lane)
     const count=mode==='practice'?1:1+Math.floor(Math.random()*(2+stage*.5))
     for(let index=0;index<count&&others.length;index++) {
@@ -55,7 +71,10 @@ function start(mode) {
   run={mode,paid,stage:0,armor,max:armor,earned:0,picked:0,rings:0,crashes:0,time:0,cool:0,inv:0,boost:0,slow:0,magnet:0,
     speed:plane.speed+save.up[0]*2+(save.part===2?4:0),range:.63+(save.part===0?.32:0),
     value:plane.value,delay:10-save.up[2],guard:1.3,bots:[],perks:[]}
-  if(mode==='race')run.bots=[42,46,50].map((pace,index)=>({pace:pace+Math.random()*3,distance:0,lane:[-1.6,1.6,.8][index],level:index-1,model:index+1}))
+  if(mode==='race'){
+    const pace=run.speed-1-Math.max(0,run.speed-planes[0].speed)*.25
+    run.bots=[-4,-2,0].map((offset,index)=>({pace:pace+offset+Math.random()*3,distance:0,lane:[-1.6,1.6,.8][index],level:index-1,model:index+1}))
+  }
   nextStage()
 }
 function nextStage() {
@@ -90,7 +109,8 @@ function collect(amount) {
 function hit(type) {
   if(type===0){
     run.picked++
-    collect(Math.round(run.value*3)*(run.event.startsWith('淘金潮')?2:1));tone(1040)
+    const bonus=run.perks.filter(index=>index===1).length
+    collect((Math.round(run.value*3)+bonus)*(run.event.startsWith('淘金潮')?2:1));tone(1040)
     for(let i=0;i<12;i++)run.particles.push({lane:run.lane,level:run.level,angle:i*Math.PI/6,age:0})
   }
   else if(type===1){run.rings++;run.boost=2.6;run.slow=0;tone(660)}
@@ -126,8 +146,8 @@ function tick(delta) {
   run.particles=run.particles.filter(p=>(p.age+=delta)<.45)
   run.time+=delta
   for(const key of ['cool','inv','boost','slow','magnet','flash'])run[key]=Math.max(0,(run[key]||0)-delta)
-  movePlane(delta)
   run.velocity=(run.speed+run.stage*3)*(run.slow?.55:run.boost?1.65:1)*(run.event.startsWith('顺风带')?1.15:1)
+  movePlane(delta)
   const travelTime=Math.min(delta,(run.length-run.distance)/run.velocity)
   run.distance=Math.min(run.length,run.distance+delta*run.velocity)
   for(const bot of run.bots)flyOpponent(bot,travelTime)

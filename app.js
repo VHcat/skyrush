@@ -114,13 +114,16 @@ function hud(){
     <div class="stats"></div><div class="guidance"></div><div class="center"></div>${button('','skillUse','','class="skill"')}`
 }
 function flightHint(){
-  if(run.count>0)return run.event||'轻按方向键或滑动一格 · 空格发动技能'
+  if(run.count>0)return run.event||'方向键或滑动换位 · 点击技能或按空格'
   const next=run.route.find(item=>item.distance>run.distance)
   if(!next)return run.distance+150<run.length?'自由飞行':'终点在前方'
   const across=Math.sign(next.lane-run.aimLane)
   const vertical=Math.sign(next.level-run.aimLevel)
   const arrow=['↖','↑','↗','←','✓','→','↙','↓','↘'][4+across-vertical*3]
-  return `${arrow}　${types[next.type]} · ${['低空','中空','高空'][next.level+1]} · 第 ${next.lane+3} 列 · ${Math.ceil(next.distance-run.distance)} m`
+  let label=types[next.type]
+  if(next.upcoming)label=next.upcoming==='towers'?'前方塔阵':'前方岩带'
+  if(next.gate)label=next.gate==='towers'?'飞越塔阵':'下穿岩带'
+  return `${arrow}　${label} · ${['低空','中空','高空'][next.level+1]} · 第 ${next.lane+3} 列 · ${Math.ceil(next.distance-run.distance)} m`
 }
 function updateHud(){
   screenRoot.querySelector('progress').value=run.distance
