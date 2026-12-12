@@ -67,7 +67,7 @@ function flightMarkers(){
 
 function speedLines(){
   if(reducedMotion.matches||!run.velocity)return
-  const boost=run.boost>0&&!run.slow
+  const boost=run.burst>0||run.boost>0&&!run.slow
   const count=boost?76:20
   for(let index=0;index<count;index++){
     const phase=(run.distance/(70+index%7*11)+index*.618)%1
@@ -83,8 +83,9 @@ function speedLines(){
 }
 
 function aircraft(left,top,size,model,tilt,shield,player=false){
-  const boosted=player&&run.boost&&!run.slow
-  const beam=boosted?'#ffad2c':'#00dfff'
+  const boosted=player&&(run.burst||run.boost&&!run.slow)
+  const aurora=player&&save.aurora&&save.trail
+  const beam=player&&run.burst?'#d578ff':boosted?'#ffad2c':'#00dfff'
   ctx.save()
   ctx.translate(left,top)
   ctx.scale(size,size)
@@ -99,6 +100,16 @@ function aircraft(left,top,size,model,tilt,shield,player=false){
   }
   const length=(boosted?50:23)+3*Math.sin(run.time*29)
   const exhaust=gradient(ctx,0,length,[[0,'#ffffff'],[.42,beam],[1,beam+'00']])
+  if(aurora||player&&run.burst){
+    const trail=gradient(ctx,0,110,[[0,'#e5ffffeb'],[.3,'#19fdfad1'],[.65,'#ad56ff8c'],[1,'#fc70f300']])
+    for(const side of [-1,1]){
+      poly(trail,[side*21,3,side*30,3,side*50,112,side*29,112])
+      for(let index=0;index<5;index++){
+        const phase=(run.distance*.02+index*.2)%1
+        sparkle(side*(25+phase*15),6+phase*90,3*(1-phase))
+      }
+    }
+  }
   for(const side of [-1,1]){
     const nozzle=side*6
     poly(exhaust,[nozzle-3,4,nozzle+3,4,nozzle+side*2,length+8])
@@ -139,13 +150,69 @@ function aircraft(left,top,size,model,tilt,shield,player=false){
   ctx.restore()
 }
 
+function starToken(item,gap){
+  const [left,top,scale]=project(item.fork,item.level,gap)
+  const size=scale*Math.min(width*.074,height*.078)
+  ctx.save()
+  ctx.translate(left,top)
+  ctx.scale(size,size)
+  glow(0,0,1.8,'#fca7ff')
+  ctx.beginPath();ctx.arc(0,0,.94,0,Math.PI*2)
+  ctx.fillStyle='#552595';ctx.fill()
+  ctx.lineWidth=.09;ctx.strokeStyle='#ffe977';ctx.stroke()
+  const points=[]
+  for(let index=0;index<10;index++){
+    const angle=index*Math.PI/5-Math.PI/2
+    const radius=index%2?.36:.84
+    points.push(Math.cos(angle)*radius,Math.sin(angle)*radius)
+  }
+  poly('#ffdd52',points)
+  sparkle(.57*Math.cos(run.time*3),.57*Math.sin(run.time*3),.38)
+  ctx.restore()
+}
+
+const whaleBody=new Path2D('M-118 -4 Q-112 -28 -59 -31 C-13 -35 27 -2 83 -13 Q99 -16 102 -29 Q106 -46 132 -50 Q127 -35 115 -26 Q136 -30 149 -15 Q124 -5 107 -16 C76 16 0 44 -80 28 Q-116 19 -118 -4Z')
+const whaleFin=new Path2D('M-51 9 Q-25 50 33 52 Q4 36 -12 16Z')
+function starWhale(){
+  const phase=run.distance/run.length
+  ctx.save()
+  ctx.translate(width*(.93-phase*.83),height*(.34+.038*Math.cos(phase*9)))
+  ctx.rotate(.12*Math.sin(phase*8))
+  const size=Math.min(width/770,height/440)
+  ctx.scale(size,size)
+  ctx.globalAlpha=clamp(Math.min(phase,1-phase)*10,0,.95)
+  const awake=run.stars>=10
+  glow(0,0,150,awake?'#87fffd9c':'#8390ff56')
+  const light=ctx.createLinearGradient(0,-28,0,35)
+  light.addColorStop(0,awake?'#4efcff':'#8876ce')
+  light.addColorStop(.25,'#263586');light.addColorStop(.72,'#061a4a');light.addColorStop(1,'#89bbfb')
+  ctx.fillStyle=light
+  ctx.strokeStyle=awake?'#a2fff5':'#c3bcff'
+  ctx.lineWidth=1.5
+  ctx.fill(whaleBody);ctx.stroke(whaleBody)
+  ctx.save();ctx.clip(whaleBody)
+  for(let index=0;index<57;index++)sparkle((index*37)%212-109,(index*53)%47-22,index%6?1.6:5)
+  ctx.restore()
+  ctx.fill(whaleFin);ctx.stroke(whaleFin)
+  sparkle(-91,2,9)
+  ctx.restore()
+}
+
 function renderFlight(){
   drawSky(reducedMotion.matches?0:run.lane*.19,reducedMotion.matches?0:-run.level*.3)
+  if(run.stage===4)starWhale()
+  if(run.burst){
+    const rim=ctx.createRadialGradient(width/2,horizon,0,width/2,horizon,Math.hypot(width,height)*.56)
+    rim.addColorStop(.45,'#5d25ed00')
+    rim.addColorStop(1,'#cc44ffab')
+    rect(ctx,rim,0,0,width,height)
+  }
   runway()
   flightMarkers()
   speedLines()
   const planeSize=Math.min(width/370,height/290)
   const visible=run.items.filter(item=>item.distance-run.distance<=310)
+  if(run.ghost&&Math.abs(run.ghost.distance-run.distance)<310&&run.ghost.distance>=run.distance-12)visible.push(run.ghost)
   for(const bot of run.bots){
     const gap=bot.distance-run.distance
     if(bot.distance<run.length&&gap>=-12&&gap<=310)visible.push(bot)
@@ -155,8 +222,12 @@ function renderFlight(){
     const [left,top,scale]=project(position(item),item.level,gap)
     ctx.globalAlpha=clamp((310-gap)/140,0,1)
     if(item.model!==undefined){
-      ctx.globalAlpha*=clamp((gap+12)/24,.1,.85)
+      ctx.globalAlpha*=item===run.ghost?.45:clamp((gap+12)/24,.1,.85)
       aircraft(left,top,planeSize*scale*.78,item.model,item.tilt,false)
+      if(item===run.ghost){
+        const lift=planeSize*scale*22
+        poly('#87fcff',[left-lift*.35,top-lift,left,top-lift*.65,left+lift*.35,top-lift])
+      }
     }else{
       const size=scale*Math.min(width*.075,height*.081)
       const floor=project(0,-2,gap)[1]
@@ -167,6 +238,7 @@ function renderFlight(){
         rect(ctx,colors[item.type],left-size*.35,floor,size*.7,1.3*unit*scale)
       }
       drawPickup(item,left,top,size,gap)
+      if(item.fork!==undefined)starToken(item,gap)
     }
   }
   ctx.globalAlpha=1
@@ -178,7 +250,7 @@ function renderFlight(){
     const marker=project(0,level,0)[1]
     rect(ctx,Math.abs(level-run.level)<.25?'#6bffef':'#fff9',left-4*unit,marker,9*unit,1.4*unit)
   }
-  aircraft(left,top,planeSize,save.model,run.tilt,run.inv,true)
+  aircraft(left,top,planeSize,run.model,run.tilt,run.inv||run.burst,true)
   for(const particle of run.particles){
     const [origin,base]=project(particle.lane,particle.level,0)
     const phase=particle.age/.45,radius=(1-(1-phase)**3)*42*planeSize
