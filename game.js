@@ -1,5 +1,27 @@
 let run = null, drag = null, last = performance.now()
-const held = new Set()
+const held = new Map()
+const directions = {
+  arrowleft:[-1,0], arrowright:[1,0], arrowup:[0,1], arrowdown:[0,-1],
+  a:[-1,0], d:[1,0], w:[0,1], s:[0,-1]
+}
+function steer(key) {
+  const [across,vertical]=directions[key]
+  run.aimLane=clamp(run.aimLane+across,-2,2)
+  run.aimLevel=clamp(run.aimLevel+vertical,-1,1)
+}
+function movePlane(delta) {
+  for(const [key,repeatAt] of held){
+    if(run.time>=repeatAt){
+      steer(key)
+      held.set(key,run.time+.25)
+    }
+  }
+  const horizontal=clamp(run.aimLane-run.lane,-delta*3.8,delta*3.8)
+  const vertical=clamp(run.aimLevel-run.level,-delta*3.2,delta*3.2)
+  run.tilt+=(Math.sign(horizontal)-run.tilt)*delta*10
+  run.lane+=horizontal
+  run.level+=vertical
+}
 const types = ['金币','加速环','减速环','浮岩','高塔','移动岩','修复']
 const colors = ['#ffd435','#31f9da','#ff467c','#dc5660','#fc7544','#bd64ff','#a1ff71']
 const perks = ['修复 2 点装甲','巡航速度 +12%','拾取范围 +60%','金币收益 +50%','技能冷却 −20%','撞击保护 +1 秒']
@@ -30,7 +52,7 @@ function start(mode) {
   if(paid)save.fuel[save.model]-=10
   persist()
   const armor=plane.armor+save.up[1]+Number(save.part===1)
-  run={mode,paid,stage:0,armor,max:armor,earned:0,time:0,cool:0,inv:0,boost:0,slow:0,magnet:0,
+  run={mode,paid,stage:0,armor,max:armor,earned:0,picked:0,rings:0,crashes:0,time:0,cool:0,inv:0,boost:0,slow:0,magnet:0,
     speed:plane.speed+save.up[0]*2+(save.part===2?4:0),range:.63+(save.part===0?.32:0),
     value:plane.value,delay:10-save.up[2],guard:1.3,bots:[],perks:[]}
   if(mode==='race')run.bots=[42,46,50].map((pace,index)=>({pace:pace+Math.random()*3,distance:0,lane:[-1.6,1.6,.8][index],level:index-1,model:index+1}))
@@ -38,7 +60,7 @@ function start(mode) {
 }
 function nextStage() {
   drag=null
-  Object.assign(run,{distance:0,lane:0,level:0,tilt:0,items:course(run.mode,run.stage),length:run.mode==='custom'?840:1320,paused:false,count:2,boost:0,slow:0,inv:0,flash:0,particles:[]})
+  Object.assign(run,{distance:0,lane:0,level:0,aimLane:0,aimLevel:0,tilt:0,items:course(run.mode,run.stage),length:run.mode==='custom'?840:1320,paused:false,count:2,boost:0,slow:0,inv:0,flash:0,velocity:0,particles:[]})
   run.event=''
   if(run.mode==='tour'&&run.stage>0){
     run.event=pick(['淘金潮 · 金币翻倍','顺风带 · 巡航提速 15%','维修站 · 额外修复','能量场 · 技能冷却减半'].filter(label=>label!==run.previous))
@@ -49,7 +71,7 @@ function nextStage() {
   }
   run.route=run.items.filter(item=>[0,1,6].includes(item.type))
   for(const bot of run.bots)Object.assign(bot,{target:0,boost:0,tilt:0})
-  resize();hud();screenRoot.insertAdjacentHTML('beforeend','<div class="guidance" style="position:absolute;top:24%;left:50%;transform:translateX(-50%);white-space:nowrap;padding:7px 15px;background:#111332be;color:#fff8d6;font-weight:700;font-size:clamp(12px,2vw,18px)"></div>')
+  resize();hud()
 }
 function upgrade(index) {
   const effects=[()=>run.armor=Math.min(run.max,run.armor+2),()=>run.speed*=1.12,()=>run.range*=1.6,()=>run.value+=.5,()=>run.delay*=.8,()=>run.guard+=1]
@@ -67,13 +89,15 @@ function collect(amount) {
 }
 function hit(type) {
   if(type===0){
+    run.picked++
     collect(Math.round(run.value*3)*(run.event.startsWith('淘金潮')?2:1));tone(1040)
     for(let i=0;i<12;i++)run.particles.push({lane:run.lane,level:run.level,angle:i*Math.PI/6,age:0})
   }
-  else if(type===1){run.boost=2.6;run.slow=0;tone(660)}
+  else if(type===1){run.rings++;run.boost=2.6;run.slow=0;tone(660)}
   else if(type===2){run.slow=2;run.boost=0;tone(160)}
   else if(type===6){run.armor=Math.min(run.max,run.armor+1);tone(880)}
   else if(run.inv<=0){
+    run.crashes++
     if(run.mode!=='practice')run.armor--
     run.inv=run.guard;run.slow=1;run.flash=.25;tone(90)
   }
@@ -102,12 +126,7 @@ function tick(delta) {
   run.particles=run.particles.filter(p=>(p.age+=delta)<.45)
   run.time+=delta
   for(const key of ['cool','inv','boost','slow','magnet','flash'])run[key]=Math.max(0,(run[key]||0)-delta)
-  const keyDown=(letter,arrow)=>Number(held.has(letter)||held.has(arrow))
-  const horizontal=drag?clamp((drag.lane-run.lane)*4,-1,1):keyDown('d','arrowright')-keyDown('a','arrowleft')
-  const vertical=drag?clamp((drag.level-run.level)*5,-1,1):keyDown('w','arrowup')-keyDown('s','arrowdown')
-  run.tilt+=(horizontal-run.tilt)*delta*10
-  run.lane=clamp(run.lane+horizontal*delta*3.8,-2,2)
-  run.level=clamp(run.level+vertical*delta*3.2,-1,1)
+  movePlane(delta)
   run.velocity=(run.speed+run.stage*3)*(run.slow?.55:run.boost?1.65:1)*(run.event.startsWith('顺风带')?1.15:1)
   const travelTime=Math.min(delta,(run.length-run.distance)/run.velocity)
   run.distance=Math.min(run.length,run.distance+delta*run.velocity)
@@ -133,7 +152,10 @@ function finish(success) {
   if(success)collect(run.mode==='race'?[0,130,80,40,20][rank()]:120)
   if(success&&run.paid){save.wins++;persist()}
   const distance=Math.floor(run.stage*1320+run.distance)
-  modal(success?(run.mode==='race'?`冲线 · 第 ${rank()} 名`:'航程完成'):'装甲耗尽',`${distance} 米 · ${run.time.toFixed(1)} 秒 · +${run.earned} 金币`,button('再飞一次'+(run.paid?' · 10 燃油':''),'start',run.mode)+(run.mode==='custom'?button('返回编辑','edit'):'')+button('返回大厅','home'),false)
+  const title=success?(run.mode==='race'?`冲线 · 第 ${rank()} 名`:'航程完成'):'装甲耗尽'
+  const reward=run.paid?` · +${run.earned} 金币`:' · 免费试飞'
+  const summary=`${distance} 米 · ${run.time.toFixed(1)} 秒${reward}\n拾取 ${run.picked} 枚 · 加速环 ${run.rings} 次 · 碰撞 ${run.crashes} 次`
+  modal(title,summary,button('再飞一次'+(run.paid?' · 10 燃油':''),'start',run.mode)+(run.mode==='custom'?button('返回编辑','edit'):'')+button('返回大厅','home'),false)
 }
 function project(lane,level,distance) {
   const scale=65/(65+distance)

@@ -398,6 +398,19 @@ progress::-moz-progress-bar { background: var(--gold) }
   font-weight: 700;
   white-space: pre-line;
 }
+.guidance {
+  position: absolute;
+  top: max(calc(var(--top) + 116px), 24dvh);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: .45em 1em;
+  background: #111332de;
+  border-bottom: 2px solid #50eadb;
+  color: #fff8d6;
+  font-weight: 700;
+  font-size: clamp(13px, 1.65vw, 18px);
+}
 .center:not(:empty) {
   top: 43%;
   left: 50%;
@@ -413,10 +426,23 @@ progress::-moz-progress-bar { background: var(--gold) }
 }
 .skill {
   right: var(--right);
-  bottom: calc(var(--bottom) + 5dvh);
+  top: calc(var(--top) + 68px);
   min-width: 7em;
-  padding: .8em 1.1em;
-  font-size: clamp(16px, 2vw, 24px);
+  padding: .65em 1em;
+  font-size: clamp(16px, 1.65vw, 22px);
+}
+@media (orientation: portrait) and (min-height: 540px) {
+  .skill {
+    top: auto;
+    bottom: max(var(--bottom), 2dvh);
+    padding-block: .65em;
+  }
+}
+@media (max-height: 485px) {
+  #screen .stats { font-size: 12px; top: calc(var(--top) + 54px) }
+  .hud { top: var(--top) }
+  .skill { top: calc(var(--top) + 50px); font-size: 14px }
+  .guidance { top: calc(var(--top) + 89px); font-size: 12px }
 }
 
 @media (hover: hover) {

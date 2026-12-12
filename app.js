@@ -58,7 +58,7 @@ function lobby(){
   screenRoot.innerHTML=`<header><strong class="brand">${icon('logo')}SKYRUSH</strong><nav>${Object.entries(tabs).map(([key,label])=>button(icon(key)+`<span>${label}</span>`,key,'',`aria-label="${label}" class="${key===active||!active&&key==='home'?'active':''}"`)).join('')}</nav>
   <div class="resources"><b>${icon('coin')}${save.money}</b><b>${icon('fuel')}${save.fuel[save.model]}/${planes[save.model].tank}</b>${button(icon(save.sound?'sound':'mute'),'audio','','aria-label="音效"')}</div></header>
   <section class="hero"><h1>SKY<em>RUSH</em></h1><p>云 端 疾 驰</p><div class="modes">${Object.entries(modes).map(([key,name])=>button(`${icon(key)}<span>${name}</span><i>❯</i>`,key==='custom'?'edit':'start',key)).join('')}</div></section>
-  <footer><small>WASD / 方向键 移动　 ·　 空格 技能　 ·　 ESC 暂停</small>${button(`<small>SR–0${save.model+1}</small><b>${planes[save.model].name}</b>${icon('arrow')}`,'hangar','','class="craft"')}</footer>`
+  <footer><small>${matchMedia('(pointer: coarse)').matches?'滑动飞行 · 轻触技能键发动技能':'WASD / 方向键 移动　 ·　 空格 技能　 ·　 ESC 暂停'}</small>${button(`<small>SR–0${save.model+1}</small><b>${planes[save.model].name}</b>${icon('arrow')}`,'hangar','','class="craft"')}</footer>`
 }
 function home(){run=null;active='';panel.close();refresh();resize();lobby()}
 function modal(title,subtitle,html,close=true){
@@ -110,16 +110,25 @@ function trade(action,index){
 }
 function hud(){
   panel.close();drag=null;held.clear()
-  screenRoot.innerHTML=`<div class="hud"><b>${modes[run.mode]} ${run.mode==='tour'?`${run.stage+1}/5`:''}</b><progress max="${run.length}" value="0"></progress>${button('Ⅱ','pause')}</div><div class="stats"></div><div class="center"></div>${button('','skillUse','','class="skill"')}`
+  screenRoot.innerHTML=`<div class="hud"><b>${modes[run.mode]} ${run.mode==='tour'?`${run.stage+1}/5`:''}</b><progress max="${run.length}" value="0"></progress>${button('Ⅱ','pause','','aria-label="暂停"')}</div>
+    <div class="stats"></div><div class="guidance"></div><div class="center"></div>${button('','skillUse','','class="skill"')}`
+}
+function flightHint(){
+  if(run.count>0)return run.event||'轻按方向键或滑动一格 · 空格发动技能'
+  const next=run.route.find(item=>item.distance>run.distance)
+  if(!next)return run.distance+150<run.length?'自由飞行':'终点在前方'
+  const across=Math.sign(next.lane-run.aimLane)
+  const vertical=Math.sign(next.level-run.aimLevel)
+  const arrow=['↖','↑','↗','←','✓','→','↙','↓','↘'][4+across-vertical*3]
+  return `${arrow}　${types[next.type]} · ${['低空','中空','高空'][next.level+1]} · 第 ${next.lane+3} 列 · ${Math.ceil(next.distance-run.distance)} m`
 }
 function updateHud(){
   screenRoot.querySelector('progress').value=run.distance
-  screenRoot.querySelector('.stats').textContent=`♥ ${run.armor}　${Math.round(run.velocity||0)} m/s　${run.paid?'● '+run.earned:''} ${run.mode==='race'?`第 ${rank()}/4 名`:''} ${run.slow?'减速':run.boost?'加速':run.magnet?'磁吸':run.inv?'护盾':''}`
+  const score=run.paid?'● '+run.earned:`拾取 ${run.picked} · 碰撞 ${run.crashes}`
+  const armor=run.mode==='practice'?'∞':run.armor
+  screenRoot.querySelector('.stats').textContent=`♥ ${armor}　${Math.round(run.velocity)} m/s　${score} ${run.mode==='race'?`第 ${rank()}/4 名`:''} ${run.slow?'减速':run.boost?'加速':run.magnet?'磁吸':run.inv?'护盾':''}`
   screenRoot.querySelector('.center').textContent=run.count>0?Math.ceil(run.count):''
-  const guidance=screenRoot.querySelector('.guidance')
-  const next=run.route.find(item=>item.distance>run.distance)
-  const hint=next?`${['低空','中空','高空'][next.level+1]} · 第 ${next.lane+3} 列 · ${Math.ceil(next.distance-run.distance)} m`:'终点在前方'
-  guidance.textContent=run.count>0?(run.event||'方向键 / 拖动飞行 · 点击技能或按空格'):hint
+  screenRoot.querySelector('.guidance').textContent=flightHint()
   screenRoot.querySelector('.skill').textContent=run.cool>0?`${Math.ceil(run.cool)} s`:skills[save.skill][0]
 }
 function pause(){
@@ -149,17 +158,28 @@ window.onkeydown=event=>{
   if(!run||run.paused)return
   if(event.key==='Escape'){event.preventDefault();pause()}
   else if(event.code==='Space'){event.preventDefault();if(!event.repeat)skill()}
-  else held.add(event.key.toLowerCase())
+  else{
+    const key=event.key.toLowerCase()
+    if(!Object.hasOwn(directions,key)||event.repeat||drag)return
+    event.preventDefault()
+    steer(key)
+    held.set(key,run.time+.4)
+  }
 }
 window.onkeyup=event=>held.delete(event.key.toLowerCase())
 window.onblur=pause
 document.onvisibilitychange=()=>{if(document.hidden)pause()}
 window.onpointerdown=event=>{
-  if(!run||run.paused||event.target.closest('button'))return
-  drag={id:event.pointerId,left:event.clientX,top:event.clientY,startLane:run.lane,startLevel:run.level,lane:run.lane,level:run.level}
+  if(!run||run.paused||drag||event.target.closest('button'))return
+  held.clear()
+  drag={id:event.pointerId,left:event.clientX,top:event.clientY,startLane:run.aimLane,startLevel:run.aimLevel}
 }
 window.onpointermove=event=>{
-  if(drag?.id===event.pointerId){drag.lane=drag.startLane+(event.clientX-drag.left)*6/innerWidth;drag.level=drag.startLevel-(event.clientY-drag.top)*8/innerHeight}
+  if(drag?.id!==event.pointerId)return
+  const across=(event.clientX-drag.left)/Math.min(innerWidth/6,100)
+  const vertical=(drag.top-event.clientY)/Math.min(innerHeight/8,90)
+  run.aimLane=clamp(drag.startLane+Math.round(across),-2,2)
+  run.aimLevel=clamp(drag.startLevel+Math.round(vertical),-1,1)
 }
 window.onpointercancel=window.onpointerup=event=>{if(drag?.id===event.pointerId)drag=null}
 window.onresize=resize
