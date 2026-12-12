@@ -1,0 +1,191 @@
+function rail(edge,span,color,near=-12,far=580){
+  const [nearLeft,nearTop,nearScale]=project(edge,-2,near)
+  const [farLeft,farTop,farScale]=project(edge,-2,far)
+  const wide=span*width*.174
+  poly(color,[nearLeft,nearTop,nearLeft+wide*nearScale,nearTop,farLeft+wide*farScale,farTop,farLeft,farTop])
+}
+
+function runway(){
+  const lights=run.boost&&!run.slow?'#ffda63':'#64f6ff'
+  const surface=gradient(ctx,0,height,[[.45,'#0d346800'],[.55,'#0a235894'],[.88,'#071e47d6'],[1,'#17376c9c']])
+  rail(-2.5,5,surface)
+  for(let lane=-1.5;lane<2;lane++)rail(lane,.009,'#a4e8ff4f')
+  for(let distance=21-run.distance%32;distance<360;distance+=32){
+    rail(-2.5,5,'#7bccfa54',distance,distance+.75)
+    for(const lane of [-2,-1,0,1,2])rail(lane-.018,.036,'#acdeff88',distance,distance+2.4)
+  }
+  for(const side of [-1,1]){
+    const edge=side*2.5
+    rail(edge,side*.19,'#091b3bdd')
+    rail(edge,side*.02,'#eefeff')
+    rail(edge+side*.02,side*.042,lights)
+    rail(edge+side*.15,side*.04,'#689ac8')
+    rail(edge,-side*.065,'#35deff45')
+    for(let distance=31-run.distance%42;distance<330;distance+=42){
+      rail(edge+side*.08,side*.08,'#eefeff',distance,distance+19)
+      const [left,top,scale]=project(side*2.66,-2,distance)
+      ctx.save()
+      ctx.translate(left,top)
+      ctx.scale(side*scale*unit,scale*unit)
+      poly('#142040',[-3,1,-3,-44,2,-52,9,-52,11,0])
+      poly('#8baacc',[-3,-44,2,-52,3,-4,-3,1])
+      poly('#f9faff',[0,-44,3,-50,9,-50,9,-35,0,-30])
+      rect(ctx,lights,1,-47,8,8)
+      rect(ctx,'#ffa633',1,-26,6,4)
+      rect(ctx,'#ffa633',1,-19,6,4)
+      glow(5,-44,19,lights+'aa')
+      ctx.restore()
+    }
+  }
+}
+
+function flightMarkers(){
+  const remaining=run.length-run.distance
+  if(remaining<=350){
+    const [left,top,scale]=project(-2.5,1.65,remaining)
+    const cell=(width-2*left)/24
+    const tall=Math.min(cell,13*unit*scale)
+    for(const post of [left,width-left])rect(ctx,'#fff3bf',post-2*scale*unit,top,4*scale*unit,project(0,-2,remaining)[1]-top)
+    for(let col=0;col<24;col++)for(let row=0;row<2;row++)
+      rect(ctx,(col+row)%2?'#091633':'#fffbe4',left+col*cell,top+(row-2)*tall,cell+.5,tall+.5)
+  }
+  let from=run
+  for(const target of run.route){
+    if(target.distance<=run.distance)continue
+    if(target.distance-run.distance>150)break
+    const span=target.distance-from.distance
+    for(let distance=6;distance<span-3;distance+=6){
+      const ratio=distance/span
+      const [left,top,scale]=project(from.lane+(target.lane-from.lane)*ratio,from.level+(target.level-from.level)*ratio,from.distance+distance-run.distance)
+      const radius=2.6*unit*scale
+      glow(left,top,radius*3,'#00dcffbb')
+      poly('#c5fffc',[left-radius,top,left,top-radius,left+radius,top,left,top+radius])
+    }
+    from=target
+  }
+}
+
+function speedLines(){
+  if(reducedMotion.matches||!run.velocity)return
+  const boost=run.boost>0&&!run.slow
+  const count=boost?76:20
+  for(let index=0;index<count;index++){
+    const phase=(run.distance/(70+index%7*11)+index*.618)%1
+    const angle=index*2.4
+    const across=Math.cos(angle)*width*.77
+    const down=Math.sin(angle)*height*.78
+    const offset=.37+.56*phase*phase
+    const length=(boost?.16:.05)*phase
+    const left=width*.5+across*offset,top=horizon+down*offset
+    const thick=unit*phase*(boost?2.3:1)
+    poly(boost?'#c1faff9c':'#f8ffff65',[left,top,left+across*length,top+down*length,left+down*thick/height,top-across*thick/width])
+  }
+}
+
+function aircraft(left,top,size,model,tilt,shield,player=false){
+  const boosted=player&&run.boost&&!run.slow
+  const beam=boosted?'#ffad2c':'#00dfff'
+  ctx.save()
+  ctx.translate(left,top)
+  ctx.scale(size,size)
+  ctx.rotate(tilt*.39)
+  if(shield){
+    const bubble=ctx.createRadialGradient(0,0,12,0,0,37)
+    bubble.addColorStop(0,'#00fafc00')
+    bubble.addColorStop(.88,'#00eaff55')
+    bubble.addColorStop(1,'#dcffffef')
+    ctx.fillStyle=bubble
+    ctx.beginPath();ctx.arc(0,0,37,0,Math.PI*2);ctx.fill()
+  }
+  const length=(boosted?50:23)+3*Math.sin(run.time*29)
+  const exhaust=gradient(ctx,0,length,[[0,'#ffffff'],[.42,beam],[1,beam+'00']])
+  for(const side of [-1,1]){
+    const nozzle=side*6
+    poly(exhaust,[nozzle-3,4,nozzle+3,4,nozzle+side*2,length+8])
+    poly('#fffde9',[nozzle-1.5,4,nozzle+1.5,4,nozzle,length*.61])
+    glow(nozzle,8,11,beam+'d0')
+    if(player)poly('#dbfaff88',[side*30,5,side*31,5,side*38,length*2])
+  }
+  const paint=liveries[model],ink='#07142e',steel='#81a1c2',ivory='#fff8e6'
+  const sweep=[3,7,-1,5][model],fin=[12,16,9,14][model]
+  poly(ink,[0,-16,-5,-4,-4,8,0,10,4,8,5,-4])
+  for(const side of [-1,1]){
+    ctx.save()
+    ctx.scale(side,1)
+    poly(ink,[2,-5,10,-4,29,sweep-2,33,sweep-5,31,sweep+3,11,8,6,9])
+    poly(steel,[7,3,31,sweep,30,sweep+2,9,7])
+    poly(ivory,[5,-4,11,-3,30,sweep-1,29,sweep+1,9,4])
+    poly(paint,[9,-3,14,-2,23,sweep+1,13,3,7,1])
+    poly(paint,[23,sweep-2,30,sweep-1,32,sweep-4,30,sweep+1,27,sweep+1])
+    poly(ink,[14,3,20,3,22,5,16,5])
+    poly('#5ef1ff',[16,3.7,19,3.7,20,4.4,17,4.4])
+    poly(ink,[4,-3,fin-1,-14,fin+2,-14,11,8,6,9])
+    poly(paint,[6,-2,fin-.6,-13,fin+1,-13,10,5])
+    poly(ivory,[fin-3,-9,fin+.5,-11,fin,-9,fin-4,-7])
+    poly(ink,[2,5,2,-2,5,-6,9,-3,11,6,9,9,3,9])
+    poly(steel,[2,3,3,-2,5,-5,9,-2,10,4])
+    poly(paint,[3,2,4,-3,6,-5,8,-2,8,2])
+    poly(ink,[0,-12,2,-8,4,7,0,9])
+    poly('#e0372d',[0,-13,2,-4,2,5,0,8])
+    poly(paint,[0,-12,1,-7,2,4,0,6])
+    poly('#8effff',[0,-9,1,-7,1,-4,0,-2])
+    for(const [radius,color] of [[4,ink],[3.45,'#e4b878'],[3,ink],[2.38,beam],[1.55,'#f8ffff']]){
+      ctx.fillStyle=color
+      ctx.beginPath();ctx.arc(6,5.5,radius,0,Math.PI*2);ctx.fill()
+    }
+    glow(6,6,6,beam+'85')
+    ctx.restore()
+  }
+  ctx.restore()
+}
+
+function renderFlight(){
+  drawSky(reducedMotion.matches?0:run.lane*.19,reducedMotion.matches?0:-run.level*.3)
+  runway()
+  flightMarkers()
+  speedLines()
+  const planeSize=Math.min(width/370,height/290)
+  const visible=run.items.filter(item=>item.distance-run.distance<=310)
+  for(const bot of run.bots){
+    const gap=bot.distance-run.distance
+    if(bot.distance<run.length&&gap>=-12&&gap<=310)visible.push(bot)
+  }
+  for(const item of visible.sort((first,second)=>second.distance-first.distance)){
+    const gap=item.distance-run.distance
+    const [left,top,scale]=project(position(item),item.level,gap)
+    ctx.globalAlpha=clamp((310-gap)/140,0,1)
+    if(item.model!==undefined){
+      ctx.globalAlpha*=clamp((gap+12)/24,.1,.85)
+      aircraft(left,top,planeSize*scale*.78,item.model,item.tilt,false)
+    }else{
+      const size=scale*Math.min(width*.075,height*.081)
+      const floor=project(0,-2,gap)[1]
+      if(item.type!==4){
+        rect(ctx,colors[item.type]+'8a',left,top,unit*scale,floor-top)
+        ctx.fillStyle='#051432aa'
+        ctx.beginPath();ctx.ellipse(left,floor,size*.68,size*.116,0,0,Math.PI*2);ctx.fill()
+        rect(ctx,colors[item.type],left-size*.35,floor,size*.7,1.3*unit*scale)
+      }
+      drawPickup(item,left,top,size,gap)
+    }
+  }
+  ctx.globalAlpha=1
+  const [left,top]=project(run.lane,run.level,0)
+  const floor=project(0,-2,0)[1]
+  rect(ctx,'#101936aa',left-20*planeSize,floor,40*planeSize,3*unit)
+  rect(ctx,'#eeffff88',left,top+10*unit,unit,floor-top-10*unit)
+  for(const level of [-1,0,1]){
+    const marker=project(0,level,0)[1]
+    rect(ctx,Math.abs(level-run.level)<.25?'#6bffef':'#fff9',left-4*unit,marker,9*unit,1.4*unit)
+  }
+  aircraft(left,top,planeSize,save.model,run.tilt,run.inv,true)
+  for(const particle of run.particles){
+    const [origin,base]=project(particle.lane,particle.level,0)
+    const phase=particle.age/.45,radius=(1-(1-phase)**3)*42*planeSize
+    const across=origin+Math.cos(particle.angle)*radius,up=base+Math.sin(particle.angle)*radius-18*phase*unit
+    glow(across,up,10*unit*(1-phase),'#ffac15')
+    sparkle(across,up,5*unit*(1-phase))
+  }
+  if(run.flash)rect(ctx,'#f2335544',0,0,width,height)
+  updateHud()
+}

@@ -36,16 +36,16 @@ function tone(hz=430){
   wave.connect(volume).connect(audio.destination);wave.start();wave.stop(audio.currentTime+.15)
 }
 const paths={
-  logo:'M1 4h22L10 21l-2-5 6-7H4zm0 7h9l-4 5H3z',
+  logo:'M0 4h24L10 22l-2-6 6-7H4zm1 7h10l-4 5H5z',
   home:'M2 11 12 2l10 9h-3v10h-5v-7h-4v7H5V11z',
   hangar:'M11 2h2l1 7 8 5v3l-8-3v5l3 2v2l-5-1-5 1v-2l3-2v-5l-8 3v-3l8-5z',
   shop:'M4 3h16l3 7-2 2v9H3v-9l-2-2zm2 10v5h7v-5z',
   bank:'M1 8l11-6 11 6v2H1zm3 4h3v7H4zm7 0h3v7h-3zm7 0h3v7h-3zM2 20h20v2H2z',
-  tour:'M3 20 8 11l5 5zm5-11 8-6 6-1-1 6-6 8zm1 0L2 8l4-3h7zm6 6 1 7 3-4v-7z',
-  race:'M3 2h2v20H3zm3 1h5v5H6zm5 5h5v5h-5zm5-5h5v5h-5zM6 13h5v4H6zm10 0h5v4h-5z',
-  practice:'M10 1h4v4h-4zM1 10h4v4H1zm18 0h4v4h-4zm-9 9h4v4h-4zM3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0m3 0a6 6 0 1 1 12 0 6 6 0 1 1-12 0m4-2h4v4h-4z',
-  custom:'M3 16 15 4l5 5L8 21H3zm14-14h3l3 3-2 3-5-5z',
-  coin:'M7 2h10v2h3v3h2v10h-2v3h-3v2H7v-2H4v-3H2V7h2V4h3zm3 5v10h4V7z',
+  tour:'M1 12 23 1 12 23l-2-9L20 4 8 12zm2 3h4l-6 7zm6 2v3l-5 3z',
+  race:'M2 2h2v21H2zM5 3h17v13H5zM6 4v3.6h3.75V4zm7.5 0v3.6h3.75V4zm-3.75 3.6v3.8h3.75V7.6zm7.5 0v3.8H21V7.6zM6 11.4V15h3.75v-3.6zm7.5 0V15h3.75v-3.6z',
+  practice:'M12 0 23 6v12l-11 6-11-6V6zm0 2.6L3.3 7.3v9.4l8.7 4.7 8.7-4.7V7.3zM5 9l7-4 7 4-7 4zm0 2.4 6 3.4V19l-6-3.4zm14 0v4.2L13 19v-4.2z',
+  custom:'M2 16 15 3l6 6L8 22H2zm2 0v4h4zm13-15q2-2 4 0l2 2q2 2 0 4l-1 1-6-6zM13 22l10-10v10zm5-2h3v-3z',
+  coin:'M12 1a11 11 0 1 0 0 22 11 11 0 1 0 0-22m0 2a9 9 0 1 0 0 18 9 9 0 1 0 0-18m0 1a8 8 0 1 0 0 16 8 8 0 1 0 0-16m0 2-1.8 4.2L6 12l4.2 1.8L12 18l1.8-4.2L18 12l-4.2-1.8z',
   fuel:'M3 2h12v19H2v-2h1zm3 3v6h6V5zm10 5h2v7h2V9l-3-4 1-2 5 6v9l-2 2h-3l-2-2z',
   sound:'M2 9h4l7-6v18l-7-6H2zm14-2 3 3v4l-3 3zm3-4 4 5v8l-4 5v-4l2-3v-4l-2-3z',
   mute:'M2 9h4l7-6v18l-7-6H2zm13 1 2-2 2 2 2-2 2 2-2 2 2 2-2 2-2-2-2 2-2-2 2-2z',
@@ -57,8 +57,11 @@ const tabs={home:'大厅',hangar:'机库',shop:'商店',bank:'银行'}
 function lobby(){
   screenRoot.innerHTML=`<header><strong class="brand">${icon('logo')}SKYRUSH</strong><nav>${Object.entries(tabs).map(([key,label])=>button(icon(key)+`<span>${label}</span>`,key,'',`aria-label="${label}" class="${key===active||!active&&key==='home'?'active':''}"`)).join('')}</nav>
   <div class="resources"><b>${icon('coin')}${save.money}</b><b>${icon('fuel')}${save.fuel[save.model]}/${planes[save.model].tank}</b>${button(icon(save.sound?'sound':'mute'),'audio','','aria-label="音效"')}</div></header>
-  <section class="hero"><h1>SKY<em>RUSH</em></h1><p>云 端 疾 驰</p><div class="modes">${Object.entries(modes).map(([key,name])=>button(`${icon(key)}<span>${name}</span><i>❯</i>`,key==='custom'?'edit':'start',key)).join('')}</div></section>
-  <footer><small>${matchMedia('(pointer: coarse)').matches?'滑动飞行 · 轻触技能键发动技能':'WASD / 方向键 移动　 ·　 空格 技能　 ·　 ESC 暂停'}</small>${button(`<small>SR–0${save.model+1}</small><b>${planes[save.model].name}</b>${icon('arrow')}`,'hangar','','class="craft"')}</footer>`
+  <section class="hero"><h1>SKY<em>RUSH</em></h1><p>云 端 疾 驰</p><div class="modes">${Object.entries(modes).map(([key,name])=>button(`${icon(key)}<span>${name}</span><i>${icon('arrow')}${icon('arrow')}</i>`,key==='custom'?'edit':'start',key)).join('')}</div></section>
+  <footer><small>${matchMedia('(pointer: coarse)').matches?'滑动飞行 · 轻触发动技能':'<kbd>WASD</kbd> 飞行　 <kbd>空格</kbd> 技能　 <kbd>ESC</kbd> 暂停'}</small>${button(`${preview(save.model)}<small>SR–0${save.model+1}</small><b>${planes[save.model].name}</b>${icon('arrow')}`,'hangar','','class="craft"')}</footer>`
+}
+function preview(model){
+  return `<i aria-hidden="true" class="preview model-${model}"></i>`
 }
 function home(){run=null;active='';panel.close();refresh();resize();lobby()}
 function modal(title,subtitle,html,close=true){
@@ -75,7 +78,7 @@ function openPanel(name,message=''){
   if(name==='hangar'){
     info+=' · 远征和竞速每次消耗 10 燃油'
     html=row(`${plane.name} · ${save.fuel[current]}/${plane.tank}`,'每分钟恢复 1 燃油',button(missing?`加满 · ${missing} 金币`:'已加满','fuel','',missing?'':'disabled'))
-    html+='<h3>选择飞机 · 基础属性</h3>'+planes.map((item,index)=>row(item.name,`速度 ${item.speed} / 装甲 ${item.armor} / 油箱 ${item.tank}`+(index===3?' / 额外金币':''),button(current===index?'使用中':save.fuel[index]===null?`${item.cost} 金币`:'驾驶','plane',index,current===index?'disabled':''))).join('')
+    html+='<h3>选择飞机 · 基础属性</h3>'+planes.map((item,index)=>row(preview(index)+item.name,`速度 ${item.speed} / 装甲 ${item.armor} / 油箱 ${item.tank}`+(index===3?' / 额外金币':''),button(current===index?'使用中':save.fuel[index]===null?`${item.cost} 金币`:'驾驶','plane',index,current===index?'disabled':''))).join('')
     html+='<h3>全机型升级</h3>'+['引擎 · 速度 +2','机身 · 装甲 +1','芯片 · 冷却 −1 秒'].map((label,index)=>row(label,`等级 ${save.up[index]}/4`,button(save.up[index]===4?'已满级':`${(save.up[index]+1)*50} 金币`,'up',index,save.up[index]===4?'disabled':''))).join('')
   }else if(name==='shop'){
     info+=' · 技能和零件各装配一件'
@@ -110,7 +113,7 @@ function trade(action,index){
 }
 function hud(){
   panel.close();drag=null;held.clear()
-  screenRoot.innerHTML=`<div class="hud"><b>${modes[run.mode]} ${run.mode==='tour'?`${run.stage+1}/5`:''}</b><progress max="${run.length}" value="0"></progress>${button('Ⅱ','pause','','aria-label="暂停"')}</div>
+  screenRoot.innerHTML=`<div class="hud"><b>${run.mode==='tour'?`<em>0${run.stage+1} / 05</em> ${sectors[run.stage]}`:modes[run.mode]}</b><progress max="${run.length}" value="0"></progress>${button('Ⅱ','pause','','aria-label="暂停"')}</div>
     <div class="stats"></div><div class="guidance"></div><div class="center"></div>${button('','skillUse','','class="skill"')}`
 }
 function flightHint(){
@@ -131,8 +134,15 @@ function updateHud(){
   const armor=run.mode==='practice'?'∞':run.armor
   screenRoot.querySelector('.stats').textContent=`♥ ${armor}　${Math.round(run.velocity)} m/s　${score} ${run.mode==='race'?`第 ${rank()}/4 名`:''} ${run.slow?'减速':run.boost?'加速':run.magnet?'磁吸':run.inv?'护盾':''}`
   screenRoot.querySelector('.center').textContent=run.count>0?Math.ceil(run.count):''
-  screenRoot.querySelector('.guidance').textContent=flightHint()
-  screenRoot.querySelector('.skill').textContent=run.cool>0?`${Math.ceil(run.cool)} s`:skills[save.skill][0]
+  const hint=flightHint(),guide=screenRoot.querySelector('.guidance')
+  if(guide.textContent!==hint){
+    guide.textContent=hint
+    guide.classList.toggle('aligned',hint.startsWith('✓'))
+    guide.classList.toggle('warning',/塔阵|岩带/.test(hint))
+  }
+  const trigger=screenRoot.querySelector('.skill')
+  trigger.classList.toggle('charging',run.cool>0)
+  trigger.textContent=run.cool>0?`${Math.ceil(run.cool)} s`:skills[save.skill][0]
 }
 function pause(){
   if(!run||run.paused)return
