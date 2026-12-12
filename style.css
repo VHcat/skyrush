@@ -60,6 +60,8 @@ button > * { pointer-events: none }
   height: 100%;
 }
 #world { touch-action: none }
+#world, .skill, .burst { -webkit-touch-callout: none }
+.skill, .burst { touch-action: none; transition: none }
 #screen, #notice { pointer-events: none }
 #screen button { pointer-events: auto }
 

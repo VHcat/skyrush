@@ -134,12 +134,15 @@ function flightHint(){
   if(star)return `${arrow}　${['低空','中空','高空'][next.level+1]} · 金币 ${next.lane+3} 列 / ★ ${next.fork+3} 列 · ${Math.ceil(next.distance-run.distance)} m`
   return `${arrow}　${label} · ${['低空','中空','高空'][next.level+1]} · 第 ${next.lane+3} 列 · ${Math.ceil(next.distance-run.distance)} m`
 }
+function setReadout(element,text){
+  if(element.textContent!==text)element.textContent=text
+}
 function updateHud(){
   screenRoot.querySelector('progress').value=run.distance
   const score=run.daily?daily.status():run.paid?'● '+run.earned:`拾取 ${run.picked} · 碰撞 ${run.crashes}`
   const armor=run.mode==='practice'?'∞':run.armor
-  screenRoot.querySelector('.stats').textContent=`♥ ${armor}　${Math.round(run.velocity)} m/s　${score} ${run.mode==='race'?`第 ${rank()}/4 名`:''} ${run.burst?'爆发':run.slow?'减速':run.boost?'加速':run.magnet?'磁吸':run.inv?'护盾':''}`
-  screenRoot.querySelector('.center').textContent=run.count>0?Math.ceil(run.count):''
+  setReadout(screenRoot.querySelector('.stats'),`♥ ${armor}　${Math.round(run.velocity)} m/s　${score} ${run.mode==='race'?`第 ${rank()}/4 名`:''} ${run.burst?'爆发':run.slow?'减速':run.boost?'加速':run.magnet?'磁吸':run.inv?'护盾':''}`)
+  setReadout(screenRoot.querySelector('.center'),run.count>0?String(Math.ceil(run.count)):'')
   const hint=flightHint(),guide=screenRoot.querySelector('.guidance')
   if(guide.textContent!==hint){
     guide.textContent=hint
@@ -149,15 +152,16 @@ function updateHud(){
   }
   const trigger=screenRoot.querySelector('.skill')
   trigger.classList.toggle('charging',run.cool>0)
-  trigger.textContent=run.cool>0?`${Math.ceil(run.cool)} s`:skills[run.skill][0]
+  setReadout(trigger,run.cool>0?`${Math.ceil(run.cool)} s`:skills[run.skill][0])
   const energy=screenRoot.querySelector('.burst')
   const ready=run.charge>=100&&!run.burst
   energy.classList.toggle('ready',ready)
-  energy.style.setProperty('--filled',(run.burst?run.burst*25:run.charge)+'%')
-  energy.textContent=run.burst?'爆发 '+run.burst.toFixed(1)+'s':ready?'星能爆发':'星能 '+run.charge+'%'
+  const filled=(run.burst?Math.ceil(run.burst*25):run.charge)+'%'
+  if(energy.style.getPropertyValue('--filled')!==filled)energy.style.setProperty('--filled',filled)
+  setReadout(energy,run.burst?'爆发 '+run.burst.toFixed(1)+'s':ready?'星能爆发':'星能 '+run.charge+'%')
   const stars=run.mode==='tour'?'★ '+run.stars+' / 15　':''
-  screenRoot.querySelector('.chain').textContent=stars+run.streak+' 连击'
-  screenRoot.querySelector('.feedback').textContent=run.feedback>0?run.message:''
+  setReadout(screenRoot.querySelector('.chain'),stars+run.streak+' 连击')
+  setReadout(screenRoot.querySelector('.feedback'),run.feedback>0?run.message:'')
 }
 function pause(){
   if(!run||run.paused)return
@@ -166,11 +170,19 @@ function pause(){
   modal('暂停飞行','方向键 / WASD / 滑动移动，空格使用技能。星能充满后按 Shift 或点击释放。青环加速，红环减速，绿十字维修。高塔可从上方飞越。',plan+button('继续飞行','resume')+musicButton()+button('结束并返回大厅','home'),false)
 }
 function resume(){panel.close();run.paused=false;last=performance.now()}
+function flightButton(action){
+  if(action==='skillUse')skill()
+  if(action==='burst')burst()
+}
 document.addEventListener('click',event=>{
-  if(save.music)soundtrack.unlock()
   const target=event.target.closest('[data-action]')
   if(!target)return
   const {action,value}=target.dataset
+  if(action==='skillUse'||action==='burst'){
+    if(event.detail===0)flightButton(action)
+    return
+  }
+  if(save.music)soundtrack.unlock()
   refresh();tone()
   if(action==='home')home()
   else if(action==='journal')journal()
@@ -190,11 +202,9 @@ document.addEventListener('click',event=>{
     panel.close();start(value)
   }
   else if(action==='audio'){save.sound=!save.sound;persist();lobby()}
-  else if(action==='burst')burst()
   else if(action==='edit'){run=null;resize();lobby();edit()}
   else if(action==='pause')pause()
   else if(action==='resume')resume()
-  else if(action==='skillUse')skill()
   else trade(action,+value)
 })
 panel.oncancel=event=>{event.preventDefault();if(!run)home();else if(panel.querySelector('[data-action="resume"]'))resume()}
@@ -207,6 +217,7 @@ window.onkeydown=event=>{
     const key=event.key.toLowerCase()
     if(!Object.hasOwn(directions,key)||event.repeat||drag)return
     event.preventDefault()
+    run.touch=false
     steer(key)
     held.set(key,run.time+.4)
   }
@@ -214,19 +225,62 @@ window.onkeydown=event=>{
 window.onkeyup=event=>held.delete(event.key.toLowerCase())
 window.onblur=pause
 document.onvisibilitychange=()=>{if(document.hidden){pause();soundtrack.stop()}}
+function swipeAxis(start,spacing){
+  return {start,spacing,peak:start,direction:0,next:start,threshold:clamp(spacing*.16,9,14)}
+}
+function swipeTarget(axis,position,current,target,bound){
+  const movement=position-axis.peak
+  if(!movement)return target
+  const direction=Math.sign(movement)
+  let steps=0
+  if(direction!==axis.direction){
+    if(Math.abs(movement)<axis.threshold)return target
+    target=direction>0?Math.max(target,Math.floor(current)):Math.min(target,Math.ceil(current))
+    axis.direction=direction
+    axis.next=axis.peak+direction*axis.spacing*1.5
+    steps=1
+  }
+  axis.peak=position
+  const beyond=(position-axis.next)*direction
+  if(beyond>=0){
+    const extra=1+Math.floor(beyond/axis.spacing)
+    steps+=extra
+    axis.next+=extra*direction*axis.spacing
+  }
+  return clamp(target+steps*direction,-bound,bound)
+}
 window.onpointerdown=event=>{
-  if(!run||run.paused||drag||event.target.closest('button'))return
+  if(!run||run.paused||event.button!==0)return
+  const control=event.target.closest('button')
+  if(control)return flightButton(control.dataset.action)
+  if(drag||event.target!==world)return
   held.clear()
-  drag={id:event.pointerId,left:event.clientX,top:event.clientY,startLane:run.aimLane,startLevel:run.aimLevel}
+  run.touch=event.pointerType==='touch'||event.pointerType==='pen'
+  drag={
+    id:event.pointerId,startLane:run.aimLane,startLevel:run.aimLevel,
+    horizontal:swipeAxis(event.clientX,Math.min(innerWidth/6,100)),
+    vertical:swipeAxis(-event.clientY,Math.min(innerHeight/8,90))
+  }
+  if(event.isTrusted)world.setPointerCapture(event.pointerId)
 }
-window.onpointermove=event=>{
+function movePointer(event){
   if(drag?.id!==event.pointerId)return
-  const across=(event.clientX-drag.left)/Math.min(innerWidth/6,100)
-  const vertical=(drag.top-event.clientY)/Math.min(innerHeight/8,90)
-  run.aimLane=clamp(drag.startLane+Math.round(across),-2,2)
-  run.aimLevel=clamp(drag.startLevel+Math.round(vertical),-1,1)
+  const {horizontal,vertical}=drag
+  if(run.touch){
+    run.aimLane=swipeTarget(horizontal,event.clientX,run.lane,run.aimLane,2)
+    run.aimLevel=swipeTarget(vertical,-event.clientY,run.level,run.aimLevel,1)
+  }else{
+    run.aimLane=clamp(drag.startLane+Math.round((event.clientX-horizontal.start)/horizontal.spacing),-2,2)
+    run.aimLevel=clamp(drag.startLevel+Math.round((-event.clientY-vertical.start)/vertical.spacing),-1,1)
+  }
 }
-window.onpointercancel=window.onpointerup=event=>{if(drag?.id===event.pointerId)drag=null}
+window.onpointermove=movePointer
+window.onpointerup=event=>{
+  if(drag?.id!==event.pointerId)return
+  movePointer(event)
+  drag=null
+}
+window.onpointercancel=world.onlostpointercapture=event=>{if(drag?.id===event.pointerId)drag=null}
 window.onresize=resize
 setInterval(()=>{refresh();if(!run&&!panel.open)lobby()},30000)
 home();requestAnimationFrame(frame)

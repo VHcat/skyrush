@@ -16,10 +16,12 @@ function movePlane(delta) {
       held.set(key,run.time+.25)
     }
   }
-  const response=delta*Math.max(1,run.velocity/84)
-  const horizontal=clamp(run.aimLane-run.lane,-response*3.8,response*3.8)
-  const vertical=clamp(run.aimLevel-run.level,-response*3.2,response*3.2)
-  run.tilt+=(Math.sign(horizontal)-run.tilt)*delta*10
+  const response=Math.max(1,run.velocity/84)
+  const across=delta*(run.touch?12:3.8*response)
+  const climb=delta*(run.touch?12:3.2*response)
+  const horizontal=clamp(run.aimLane-run.lane,-across,across)
+  const vertical=clamp(run.aimLevel-run.level,-climb,climb)
+  run.tilt+=(Math.sign(horizontal)-run.tilt)*Math.min(1,delta*(run.touch?22:10))
   run.lane+=horizontal
   run.level+=vertical
 }
