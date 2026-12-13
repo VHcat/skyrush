@@ -1,32 +1,35 @@
 const screenRoot=document.querySelector('#screen'), panel=document.querySelector('#panel'), notice=document.querySelector('#notice')
-const planes=[
-  {name:'赤燕',speed:43,armor:4,value:1,tank:60,cost:0,trait:'每 5 连击，技能冷却减少 1 秒'},
-  {name:'青隼',speed:55,armor:3,value:1,tank:70,cost:240,trait:'穿越加速环后获得 1 秒护盾'},
-  {name:'夜鲸',speed:41,armor:7,value:1,tank:100,cost:350,trait:'每次撞击吸收 25 星能'},
-  {name:'金羽',speed:49,armor:4,value:1.7,tank:80,cost:520,trait:'基础拾币收益提高 70%'}
-]
 const skills=[['相位护盾','4 秒免撞击',0],['超频推进','4 秒极速飞行',95],['引力场','4 秒全屏收币',140]]
-const parts=[['磁吸翼','拾取范围 +0.32 格',60],['复合外壳','装甲 +1',85],['涡轮','速度 +4',110]]
+const parts=[['磁吸翼','拾取范围 +0.32 格',60],['复合外壳',`血量 +${armorUnit}`,85],['涡轮','巡航 +4 m/s',110]]
 const modes={tour:'冒险远征',race:'人机竞速',daily:'每日逐影',practice:'训练场',custom:'创造模式'}
-const defaults={money:60,bank:0,since:Date.now(),fuelAt:Date.now(),fuel:[60,null,null,null],model:0,skill:0,part:-1,skills:[0],parts:[],up:[0,0,0],track:[],sound:true,music:true,trail:true,log:{streak:0,stars:0,badges:[]},wins:0}
+const defaults={money:500,bank:0,interest:0,levels:[1,1,1,1],compact:false,since:Date.now(),fuelAt:Date.now(),fuel:[60,null,null,null],model:0,skill:0,part:-1,skills:[0],parts:[],up:[0,0,0],track:[],sound:true,music:true,trail:true,log:{streak:0,stars:0,badges:[]},wins:0}
 let save={...defaults},audio,noticeTimer,active=''
 try{Object.assign(save,JSON.parse(localStorage.getItem('sky-rush-v1')))}catch{}
 function persist(){
   try{localStorage.setItem('sky-rush-v1',JSON.stringify(save))}catch{toast('浏览器未允许存档，本次进度仅在当前页面有效')}
 }
+const bankPeriod=600000
+const tiers=[[1000000,500000],[100000,10000],[10000,1000],[1000,100]]
+const interestFor=balance=>tiers.find(([minimum])=>balance>=minimum)?.[1]??0
 function refresh(){
-  const now=Date.now(),minutes=Math.floor((now-save.fuelAt)/60000),periods=Math.floor((now-save.since)/600000)
+  const now=Date.now(),minutes=Math.floor((now-save.fuelAt)/60000),periods=Math.floor((now-save.since)/bankPeriod)
   if(minutes>0){
     save.fuel=save.fuel.map((fuel,index)=>fuel===null?null:Math.min(planes[index].tank,fuel+minutes))
     save.fuelAt+=minutes*60000
   }
   if(periods>0){
-    save.bank+=Math.floor(save.bank*.02)*Math.min(36,periods)
-    save.since+=periods*600000
+    save.interest+=interestFor(save.bank)*Math.min(36,periods)
+    save.since+=periods*bankPeriod
   }
   if(minutes>0||periods>0)persist()
 }
-function toast(text){notice.textContent=text;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>notice.textContent='',2400)}
+function toast(text){
+  if(panel.open)panel.append(notice)
+  else document.body.append(notice)
+  notice.textContent=text
+  clearTimeout(noticeTimer)
+  noticeTimer=setTimeout(()=>notice.textContent='',2400)
+}
 function tone(hz=430){
   if(!save.sound||!window.AudioContext)return
   audio??=new AudioContext()
@@ -60,7 +63,7 @@ function lobby(){
   screenRoot.innerHTML=`<header><strong class="brand">${icon('logo')}SKYRUSH</strong><nav>${Object.entries(tabs).map(([key,label])=>button(icon(key)+`<span>${label}</span>`,key,'',`aria-label="${label}" class="${key===active||!active&&key==='home'?'active':''}"`)).join('')}</nav>
   <div class="resources"><b>${icon('coin')}${save.money}</b><b>${icon('fuel')}${save.fuel[save.model]}/${planes[save.model].tank}</b>${button(icon(save.sound?'sound':'mute'),'audio','','aria-label="音效"')}</div></header>
   <section class="hero"><h1>SKY<em>RUSH</em></h1><p>云 端 疾 驰</p><div class="modes">${Object.entries(modes).map(([key,name])=>button(`${icon(key)}<span>${name}</span><i>${icon('arrow')}${icon('arrow')}</i>`,key==='custom'?'edit':key==='daily'?'daily':key==='tour'&&!save.briefed?'brief':'start',key)).join('')}</div></section>
-  <footer><small>${matchMedia('(pointer: coarse)').matches?'滑动飞行 · 轻触发动技能':'<kbd>WASD</kbd> 飞行　 <kbd>空格</kbd> 技能　 <kbd>Shift</kbd> 爆发　 <kbd>ESC</kbd> 暂停'}</small>${button(`${preview(save.model)}<small>SR–0${save.model+1}</small><b>${planes[save.model].name}</b>${icon('arrow')}`,'hangar','','class="craft"')}</footer>`
+  <footer><small>${matchMedia('(pointer: coarse)').matches?'滑动飞行 · 轻触发动技能':'<kbd>WASD</kbd> 飞行　 <kbd>空格</kbd> 技能　 <kbd>Shift</kbd> 爆发　 <kbd>ESC</kbd> 暂停'}</small>${button(`${preview(save.model)}<small>Lv.${save.levels[save.model]}</small><b>${planes[save.model].name}</b>${icon('arrow')}`,'hangar','','class="craft"')}</footer>`
 }
 function preview(model){
   return `<i aria-hidden="true" class="preview model-${model}"></i>`
@@ -80,8 +83,8 @@ function openPanel(name,message=''){
   if(name==='hangar'){
     info+=' · 远征和竞速每次消耗 10 燃油'
     html=row(`${plane.name} · ${save.fuel[current]}/${plane.tank}`,'每分钟恢复 1 燃油',button(missing?`加满 · ${missing} 金币`:'已加满','fuel','',missing?'':'disabled'))
-    html+='<h3>选择飞机 · 基础属性</h3>'+planes.map((item,index)=>row(preview(index)+item.name,`速度 ${item.speed} / 装甲 ${item.armor} / 油箱 ${item.tank}<br>${item.trait}`,button(current===index?'使用中':save.fuel[index]===null?`${item.cost} 金币`:'驾驶','plane',index,current===index?'disabled':''))).join('')
-    html+='<h3>全机型升级</h3>'+['引擎 · 速度 +2','机身 · 装甲 +1','芯片 · 冷却 −1 秒'].map((label,index)=>row(label,`等级 ${save.up[index]}/4`,button(save.up[index]===4?'已满级':`${(save.up[index]+1)*50} 金币`,'up',index,save.up[index]===4?'disabled':''))).join('')
+    html+=fleetPanel()
+    html+='<h3>全机型升级</h3>'+['引擎 · 巡航 +2 m/s',`机身 · 血量 +${armorUnit}`,'芯片 · 冷却 −1 秒'].map((label,index)=>row(label,`等级 ${save.up[index]}/4`,button(save.up[index]===4?'已满级':`${(save.up[index]+1)*50} 金币`,'up',index,save.up[index]===4?'disabled':''))).join('')
   }else if(name==='shop'){
     info+=' · 技能和零件各装配一件'
     for(const [key,list,title] of [['skill',skills,'主动技能'],['part',parts,'被动零件']]){
@@ -89,38 +92,63 @@ function openPanel(name,message=''){
     }
   }else{
     info+=` · 存款 ${save.bank} 金币`
-    html=`<h3>每 10 分钟 +${Math.floor(save.bank*.02)} 金币</h3><p>每期 2%，向下取整。离线按单利最多计 36 期，存取后重新计时。</p><input aria-label="交易金额" id="amount" type="number" min="1" step="1" placeholder="输入金币数量">`+button('存入','deposit')+button('取出','withdraw')
+    html=row(`每 10 分钟 +${interestFor(save.bank)} 金币`,'<span id="interest"></span>',button('结算利息','claim'))
+    html+='<input aria-label="交易金额" id="amount" type="number" min="1" step="1" placeholder="输入金币数量">'+button('存入','deposit')+button('取出','withdraw')
+    html+='<h3>存款门槛 / 每期利息</h3>'+tiers.map(([minimum,amount])=>`<div class="tier ${interestFor(save.bank)===amount?'sonic':''}">${minimum.toLocaleString()}<b>+${amount.toLocaleString()}</b></div>`).reverse().join('')
+    html+='<small>存款满 1,000 开始计息。存取后重新计时，已产生的利息保留。离线最多计 36 期，结算后转入钱包。</small>'
   }
   modal(tabs[name],message||info,html)
+  if(name==='bank')updateBank()
 }
+function updateBank(){
+  refresh()
+  const minutes=Math.ceil((save.since+bankPeriod-Date.now())/60000)
+  panel.querySelector('#interest').textContent=`待领 ${save.interest} · ${interestFor(save.bank)?minutes+' 分钟后计息':'未达门槛'}`
+  panel.querySelector('[data-action="claim"]').disabled=!save.interest
+}
+setInterval(()=>{if(panel.open&&panel.querySelector('#interest'))updateBank()},1000)
 function trade(action,index){
-  let cost=0
+  let cost=0,feedback=''
   if(action==='deposit'||action==='withdraw'){
     const amount=Number(document.querySelector('#amount').value)
     if(!Number.isSafeInteger(amount)||amount<=0)return openPanel('bank','请输入正整数')
     cost=action==='deposit'?amount:-amount
     if(save.bank+cost<0)return openPanel('bank','存款不足')
-  }else if(action==='plane')cost=save.fuel[index]===null?planes[index].cost:0
+  }else if(action==='level'){
+    if(save.fuel[index]==null||save.levels[index]>=maxLevel)return
+    cost=levelCost(save.levels[index])
+  }else if(action==='claim')cost=-save.interest
+  else if(action==='plane')cost=save.fuel[index]===null?planes[index].cost:0
   else if(action==='fuel')cost=planes[save.model].tank-save.fuel[save.model]
   else if(action==='up')cost=(save.up[index]+1)*50
   else if(!save[action+'s'].includes(index))cost=(action==='skill'?skills:parts)[index][2]
-  if(save.money<cost)return openPanel(active,'金币不足，参加远征或竞速赚取金币')
+  if(save.money<cost)return toast(`还差 ${cost-save.money} 金币，参加远征或竞速赚取金币`)
   save.money-=cost
   if(action==='plane'){save.model=index;save.fuel[index]??=planes[index].tank}
+  else if(action==='level'){
+    const level=++save.levels[index],plane=planes[index]
+    const unlocked=plane.stats(level-1).speed<sonicSpeed&&plane.stats(level).speed>=sonicSpeed
+    feedback=`${plane.name} Lv.${level}${unlocked?' · 解锁音爆尾焰！':''}`
+  }
+  else if(action==='claim')save.interest=0
   else if(action==='fuel')save.fuel[save.model]=planes[save.model].tank
   else if(action==='up')save.up[index]++
   else if(action==='deposit'||action==='withdraw'){save.bank+=cost;save.since=Date.now()}
   else{save[action]=index;if(cost)save[action+'s'].push(index)}
   persist();const scroll=panel.scrollTop;openPanel(active);panel.scrollTop=scroll
+  if(feedback)toast(feedback)
 }
+const raceControls={freeze:'冻结',strike:'打击'}
+const coarsePointer=matchMedia('(pointer: coarse)')
 function hud(){
   panel.close();drag=null;held.clear()
   screenRoot.innerHTML=`<div class="hud"><b>${run.mode==='tour'?`<em>0${run.stage+1} / 05</em> ${sectors[run.stage]}`:modes[run.mode]}</b><progress max="${run.length}" value="0"></progress>${button('Ⅱ','pause','','aria-label="暂停"')}</div>
     <div class="stats"></div><div class="chain"></div><div class="guidance"></div><div class="center"></div>
-    <div class="feedback"></div>${button('','skillUse','','class="skill"')}${button('','burst','','class="burst"')}`
+    <div class="feedback"></div>${button('','skillUse','','class="skill"')}${button('','burst','','class="burst"')}
+    ${run.charges?Object.keys(raceControls).filter(action=>run.charges[action]).map(action=>button('',action,'','class="race-control"')).join(''):''}`
 }
 function flightHint(){
-  if(run.count>0)return run.event||'方向键或滑动换位 · 点击技能或按空格'
+  if(run.count>0)return run.event||(run.charges?'技能自动锁定最靠前的对手':'方向键或滑动换位 · 点击技能或按空格')
   const next=run.route.find(item=>item.distance>run.distance)
   if(!next)return run.distance+150<run.length?'自由飞行':'终点在前方'
   const star=next.fork!==undefined
@@ -162,23 +190,34 @@ function updateHud(){
   const stars=run.mode==='tour'?'★ '+run.stars+' / 15　':''
   setReadout(screenRoot.querySelector('.chain'),stars+run.streak+' 连击')
   setReadout(screenRoot.querySelector('.feedback'),run.feedback>0?run.message:'')
+  if(run.charges){
+    for(const action in raceControls){
+      const control=screenRoot.querySelector(`[data-action="${action}"]`)
+      if(!control)continue
+      const disabled=run.count>0||!run.charges[action]
+      if(control.disabled!==disabled)control.disabled=disabled
+      const key=run.touch||coarsePointer.matches?'':action==='freeze'?'Q ':'E '
+      setReadout(control,`${key}${raceControls[action]} ×${run.charges[action]}`)
+    }
+  }
 }
 function pause(){
   if(!run||run.paused)return
   run.paused=true
-  const plan=run.mode==='tour'?`<p>★ 星标 ${run.stars}/15 · 收集 10 枚并通关解锁尾焰<br>${run.event}<br>${voyage.describe()}</p>`:''
+  const plan=run.mode==='tour'?`<p>★ 星标 ${run.stars}/15 · 收集 10 枚并通关解锁尾焰<br>${run.event}<br>${voyage.describe()}</p>`:run.charges?`<p>自动锁定最靠前且未冲线的对手。<br>Q 冻结 2 秒 · 剩余 ${run.charges.freeze} 次<br>E 打击扣除 ${run.attack} 血量并减速 · 剩余 ${run.charges.strike} 次</p>`:''
   modal('暂停飞行','方向键 / WASD / 滑动移动，空格使用技能。星能充满后按 Shift 或点击释放。青环加速，红环减速，绿十字维修。高塔可从上方飞越。',plan+button('继续飞行','resume')+musicButton()+button('结束并返回大厅','home'),false)
 }
 function resume(){panel.close();run.paused=false;last=performance.now()}
 function flightButton(action){
   if(action==='skillUse')skill()
   if(action==='burst')burst()
+  if(Object.hasOwn(raceControls,action))raceSkill(action)
 }
 document.addEventListener('click',event=>{
   const target=event.target.closest('[data-action]')
   if(!target)return
   const {action,value}=target.dataset
-  if(action==='skillUse'||action==='burst'){
+  if(action==='skillUse'||action==='burst'||Object.hasOwn(raceControls,action)){
     if(event.detail===0)flightButton(action)
     return
   }
@@ -186,6 +225,7 @@ document.addEventListener('click',event=>{
   refresh();tone()
   if(action==='home')home()
   else if(action==='journal')journal()
+  else if(action==='layout'){save.compact=!save.compact;persist();openPanel('hangar')}
   else if(action==='brief')briefing()
   else if(action==='daily')daily.open()
   else if(action==='trail'){save.trail=!save.trail;persist();journal()}
@@ -212,6 +252,7 @@ window.onkeydown=event=>{
   if(!run||run.paused)return
   if(event.key==='Escape'){event.preventDefault();pause()}
   else if(event.key==='Shift'){if(!event.repeat)burst()}
+  else if(event.code==='KeyQ'||event.code==='KeyE'){if(!event.repeat)raceSkill(event.code==='KeyQ'?'freeze':'strike')}
   else if(event.code==='Space'){event.preventDefault();if(!event.repeat)skill()}
   else{
     const key=event.key.toLowerCase()

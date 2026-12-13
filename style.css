@@ -369,6 +369,39 @@ kbd {
 .row span { font-weight: 700 }
 .row small { display: block; color: var(--muted); font-weight: 400; margin-top: 4px }
 .row button { flex: none }
+.fleet-heading, .tier, .airframe > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.airframe {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #63caff55;
+  background: linear-gradient(115deg, #09244bef, #041636bf);
+}
+.airframe.selected {
+  border-color: #63e5ff;
+  background: linear-gradient(115deg, #105586, #071e46);
+  box-shadow: inset 3px 0 #63e5ff;
+}
+.airframe .preview { width: 4em }
+.airframe strong { color: var(--gold); margin-left: auto }
+.attributes { padding: 6px 9px; background: #04163377; color: #b7dbff; font-size: .88em }
+.attributes b { color: white; font-size: 1.1em }
+.airframe small { color: var(--muted); margin-right: auto; line-height: 1.6 }
+.airframe .sonic, .tier.sonic { color: #6affea; font-weight: 800 }
+.tier { padding-inline: 12px; border-left: 2px solid currentColor }
+#panel summary { cursor: pointer; color: var(--muted) }
+@media (max-width: 540px) {
+  #panel:has(.airframe) { padding-inline: 12px }
+  #panel .fleet-heading button, #panel .airframe button { padding-inline: 7px; font-size: 13px }
+  .airframe { padding: 9px }
+  .airframe > div { gap: 5px; flex-wrap: wrap }
+  .airframe .preview { width: 3.4em }
+}
 #panel input, #panel select { min-width: 0; max-width: 100%; background: #0d112c; accent-color: var(--gold) }
 #panel input, #panel textarea { user-select: text }
 .editor { grid-template-columns: minmax(0, 1fr) }
@@ -522,7 +555,29 @@ progress::-moz-progress-bar { background: var(--gold) }
 .skill.charging { color: #c6f6ff; text-shadow: none; filter: none }
 .skill.charging::before { background: #a4e6ff }
 .skill.charging::after { background: #0d3764; box-shadow: none }
+.race-control {
+  position: absolute;
+  bottom: max(var(--bottom), 3dvh);
+  min-width: 7em;
+  min-height: 46px;
+  font-size: clamp(14px, 1.5vw, 20px);
+  background: linear-gradient(115deg, #07468f, #07244c);
+  border: 1px solid #73f5ff;
+  box-shadow: inset 0 -3px #66efff52;
+  color: #adffff;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  transition: none;
+}
+.race-control[data-action="freeze"] { left: var(--left) }
+.race-control[data-action="strike"] {
+  right: var(--right);
+  background: linear-gradient(115deg, #a33254, #471644);
+  border-color: #ffa581;
+  color: #ffe6ce;
+}
 @media (orientation: portrait) and (min-height: 540px) {
+  .race-control { bottom: calc(max(var(--bottom), 2dvh) + 60px); min-width: 112px }
   .skill {
     top: auto;
     bottom: max(var(--bottom), 2dvh);

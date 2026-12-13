@@ -35,7 +35,7 @@ const daily=(()=>{
     const prize=latestDay()>=day?'今日首奖已领取':`今日首次完成 +${reward} 金币`
     modal('每日逐影',[
       `${date} · 北京时间零点更换赛道`,
-      '免费挑战 · 统一使用赤燕和相位护盾',
+      '免费挑战 · 统一使用 1 级猎风和相位护盾',
       '重飞时，与自己最快一局的幽灵竞速。',
       `今日最佳 ${record?seconds(record.time):'暂无纪录'} · ${prize}`
     ].join('\n'),button('立即挑战','start','daily'))

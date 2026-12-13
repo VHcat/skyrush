@@ -90,18 +90,25 @@ function start(mode) {
   if(paid && save.fuel[save.model]<10)return openPanel('hangar','燃油不足，请补充或等待恢复')
   if(paid)save.fuel[save.model]-=10
   persist()
-  const armor=plane.armor+upgrades[1]+Number(part===1)
+  const stats=planeStats(model,standard?1:save.levels[model])
+  const armor=stats.hp+armorUnit*(upgrades[1]+Number(part===1))
   run={mode,paid,stage:0,armor,max:armor,earned:0,picked:0,rings:0,crashes:0,time:0,cool:0,inv:0,boost:0,slow:0,magnet:0,
     model,skill:standard?0:save.skill,streak:0,bestStreak:0,charge:0,burst:0,bursts:0,stars:0,
-    speed:plane.speed+upgrades[0]*2+(part===2?4:0),range:.63+(part===0?.32:0),
+    speed:stats.cruise+upgrades[0]*2+(part===2?4:0),range:.63+(part===0?.32:0),sonic:stats.sonic,
     value:plane.value,delay:10-upgrades[2],guard:1.3,bots:[],perks:[]}
   if(standard){
     daily.init()
     run.zone=run.daily.day%sectors.length
   }
   if(mode==='race'){
-    const pace=run.speed-1-Math.max(0,run.speed-planes[0].speed)*.25
-    run.bots=[-4,-2,0].map((offset,index)=>({pace:pace+offset+Math.random()*3,distance:0,lane:[-1.6,1.6,.8][index],level:index-1,model:index+1}))
+    const pace=run.speed-1-Math.max(0,run.speed-planeStats(0,1).cruise)*.25
+    run.charges={freeze:plane.freeze,strike:plane.strike}
+    run.attack=stats.attack
+    const rivals=planes.map((plane,index)=>index).filter(index=>index!==model)
+    run.bots=rivals.map((rival,index)=>{
+      const hp=planes[rival].stats(1).hp
+      return {hp,maxHp:hp,freeze:0,pace:pace-4+index*2+Math.random()*3,distance:0,lane:[-1.6,1.6,.8][index],level:index-1,model:rival}
+    })
   }
   nextStage()
 }
@@ -167,7 +174,7 @@ function hit(item){
       if(run.model===1)run.inv=Math.max(run.inv,1)
       run.rings++;run.boost=Math.max(2.6,run.boost);run.slow=0;tone(660)
     }else{
-      run.armor=Math.min(run.max,run.armor+1);tone(880)
+      run.armor=Math.min(run.max,run.armor+armorUnit);tone(880)
     }
   }else{
     if(run.burst||across>=.52||(type===4?run.level>=.6:vertical>=.62))return
@@ -177,7 +184,7 @@ function hit(item){
       if(run.inv>0)return
       run.crashes++
       if(run.model===2)run.charge=Math.min(100,run.charge+25)
-      if(run.mode!=='practice')run.armor--
+      if(run.mode!=='practice')run.armor=Math.max(0,run.armor-armorUnit)
       run.inv=run.guard;run.slow=1;run.flash=.25;tone(90)
     }
     run.streak=0
@@ -185,10 +192,35 @@ function hit(item){
   if(run.mode==='tour')voyage.onHit(type)
 }
 const position = item => item.lane+(item.type===5?(item.swing??.65)*Math.sin(run.time*2.3+item.distance):0)
+function raceSkill(action){
+  if(run?.mode!=='race'||run.paused||run.count>0||!run.charges[action])return
+  let leader=null
+  for(const bot of run.bots){
+    if(bot.hp>0&&bot.distance<run.length&&(!leader||bot.distance>leader.distance))leader=bot
+  }
+  if(!leader)return
+  run.charges[action]--
+  const name=planes[leader.model].name
+  if(action==='freeze'){
+    leader.freeze+=2
+    pulse(`${name} 冻结 2 秒`)
+    tone(1150)
+  }else{
+    leader.hp=Math.max(0,leader.hp-run.attack)
+    pulse(leader.hp?`${name} −${run.attack} ♥ 剩余 ${leader.hp}`:`${name} 退赛`)
+    tone(230)
+  }
+}
 function flyOpponent(bot,delta) {
-  if(bot.distance>run.length)return
+  if(bot.distance>=run.length||bot.hp<=0)return
+  if(bot.freeze>0){
+    const frozen=Math.min(delta,bot.freeze)
+    bot.freeze-=frozen
+    delta-=frozen
+    if(!delta)return
+  }
   const goal=run.route[bot.target]
-  const speed=(bot.pace+Math.sin(run.time*2+bot.model)*3)*(bot.boost>0?1.65:1)
+  const speed=(bot.pace+Math.sin(run.time*2+bot.model)*3)*(bot.boost>0?1.65:1)*(.65+.35*bot.hp/bot.maxHp)
   bot.boost=Math.max(0,bot.boost-delta)
   if(goal){
     const turn=clamp((goal.lane+(bot.model-2)*.28-bot.lane)*5,-3.8,3.8)
@@ -226,7 +258,7 @@ function tick(delta) {
     }else finish(true)
   }
 }
-function rank(){return 1+run.bots.filter(bot=>bot.distance>run.distance).length}
+function rank(){return 1+run.bots.filter(bot=>bot.hp>0&&bot.distance>run.distance).length}
 function finish(success) {
   run.paused=true;run.over=true
   if(success)collect(run.mode==='race'?[0,130,80,40,20][rank()]:120)
@@ -243,7 +275,7 @@ function finish(success) {
   if(success&&run.paid)save.wins++
   if(run.paid||run.daily)details.push(recordFlight(success))
   const distance=Math.floor(run.stage*1320+run.distance)
-  const title=success?(run.mode==='race'?`冲线 · 第 ${rank()} 名`:'航程完成'):'装甲耗尽'
+  const title=success?(run.mode==='race'?`冲线 · 第 ${rank()} 名`:'航程完成'):'血量耗尽'
   const reward=run.paid?` · +${run.earned} 金币`:' · 免费试飞'
   const summary=[`${distance} 米 · ${run.time.toFixed(1)} 秒${reward}`,
     `拾取 ${run.picked} 枚 · 穿环 ${run.rings} 次 · 碰撞 ${run.crashes} 次`,

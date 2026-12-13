@@ -1,11 +1,11 @@
 const voyage=(()=>{
   const charge=amount=>run.charge=Math.min(100,run.charge+amount)
-  const repair=amount=>run.armor=Math.min(run.max,run.armor+amount)
+  const repair=amount=>run.armor=Math.min(run.max,run.armor+amount*armorUnit)
   const coinValue=()=>Math.round(run.value*3)
   const choose=list=>list[Math.floor(Math.random()*list.length)]
   const upgrades=[
     {
-      name:'应急整备',effect:'立即修复 2 点，拾取修复 +12 星能',symbol:'repair',
+      name:'应急整备',effect:`立即恢复 ${2*armorUnit} 血量，拾取修复 +12 星能`,symbol:'repair',
       equip(){repair(2)},
       hit(type){if(type===6)charge(12)}
     },
@@ -43,7 +43,7 @@ const voyage=(()=>{
       }
     },
     {
-      name:'回收工坊',effect:'每拾取 8 枚金币修复 1 点',symbol:'recycle',
+      name:'回收工坊',effect:`每拾取 8 枚金币恢复 ${armorUnit} 血量`,symbol:'recycle',
       hit(type){
         if(type===0&&++run.voyage.salvage%8===0)repair(1)
       }
@@ -207,7 +207,7 @@ const voyage=(()=>{
     const routes=[steady,daring].map(group=>choose(group.filter(route=>!state.previous?.includes(route))))
     const choices=draw(routes)
     const title=`${icon('tour')}航段 0${run.stage+1} 完成<span>${icon('coin')}+30 金币</span>`
-    const subtitle=`${settle()}<span>${badge('shield')}装甲 ${run.armor}/${run.max}</span>`
+    const subtitle=`${settle()}<span>${badge('shield')}血量 ${run.armor}/${run.max}</span>`
     modal(title,subtitle,`<div class="voyage">
       <h3 tabindex="-1" autofocus>下一航线<small>二选一</small><span>0${run.stage+2} / 05　${sectors[run.stage+1]}</span></h3>
       <div role="group" aria-label="选择航线">${routes.map(routeCard).join('')}</div>
